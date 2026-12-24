@@ -110,9 +110,6 @@ app.use((req, res, next) => {
   next();
 });
 
-// app.get("/api/health", (req, res) => {
-//   res.json({ ok: true, project: "Project Barter" });
-// });
 app.get("/api/health", (req, res) => {
   res.status(200).json({
     ok: true,
