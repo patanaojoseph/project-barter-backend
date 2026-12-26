@@ -1,5 +1,21 @@
 import mongoose from "mongoose";
 
+const offerImageSchema = new mongoose.Schema(
+  {
+    url: {
+      type: String,
+      required: [true, "Image URL is required"],
+      trim: true,
+    },
+    publicId: {
+      type: String,
+      required: [true, "Image public ID is required"],
+      trim: true,
+    },
+  },
+  { _id: false },
+);
+
 const barterOfferSchema = new mongoose.Schema(
   {
     fromUserId: {
@@ -30,15 +46,21 @@ const barterOfferSchema = new mongoose.Schema(
       validate: {
         validator: function (arr) {
           const hasItems = Array.isArray(arr) && arr.length > 0;
+          const hasOfferImages =
+            Array.isArray(this.offeredImages) && this.offeredImages.length > 0;
           const hasCoins =
             (typeof this.offeredCoins === "number" && this.offeredCoins > 0) ||
             (typeof this.requestedCoins === "number" &&
               this.requestedCoins > 0);
-          return hasItems || hasCoins;
+          return hasItems || hasOfferImages || hasCoins;
         },
         message:
-          "Offer must include at least one offered item or a positive coin amount",
+          "Offer must include at least one offered item, photo, or a positive coin amount",
       },
+      default: [],
+    },
+    offeredImages: {
+      type: [offerImageSchema],
       default: [],
     },
     offeredCoins: {

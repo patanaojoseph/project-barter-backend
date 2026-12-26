@@ -101,7 +101,7 @@ export const acceptBarterOffer = catchAsyncErrors(async (req, res, next) => {
             type: "TRADE_FEE",
             amount: -offeredCoins,
             balanceAfter: updatedProposer.coinBalance,
-            heldAfter: updatedProposer.heldCoins,
+            heldAfter: updatedProposer.heldCoins ?? 0,
             referenceId: offer._id.toString(),
             description: `Offered ${offeredCoins} coins in barter offer ${offer._id}`,
           },
@@ -110,7 +110,7 @@ export const acceptBarterOffer = catchAsyncErrors(async (req, res, next) => {
             type: "REWARD",
             amount: offeredCoins,
             balanceAfter: updatedOwner.coinBalance,
-            heldAfter: updatedOwner.heldCoins,
+            heldAfter: updatedOwner.heldCoins ?? 0,
             referenceId: offer._id.toString(),
             description: `Received ${offeredCoins} offered coins from barter offer ${offer._id}`,
           },
@@ -147,7 +147,7 @@ export const acceptBarterOffer = catchAsyncErrors(async (req, res, next) => {
             type: "TRADE_FEE",
             amount: -requestedCoins,
             balanceAfter: updatedOwner.coinBalance,
-            heldAfter: updatedOwner.heldCoins,
+            heldAfter: updatedOwner.heldCoins ?? 0,
             referenceId: offer._id.toString(),
             description: `Paid ${requestedCoins} requested coins in barter offer ${offer._id}`,
           },
@@ -156,7 +156,7 @@ export const acceptBarterOffer = catchAsyncErrors(async (req, res, next) => {
             type: "REWARD",
             amount: requestedCoins,
             balanceAfter: updatedProposer.coinBalance,
-            heldAfter: updatedProposer.heldCoins,
+            heldAfter: updatedProposer.heldCoins ?? 0,
             referenceId: offer._id.toString(),
             description: `Received ${requestedCoins} requested coins from barter offer ${offer._id}`,
           },
@@ -168,6 +168,7 @@ export const acceptBarterOffer = catchAsyncErrors(async (req, res, next) => {
       }
 
       offer.status = "accepted";
+      offer.respondedAt = new Date();
       await offer.save({ session });
 
       await BarterOffer.updateMany(
@@ -210,13 +211,17 @@ export const acceptBarterOffer = catchAsyncErrors(async (req, res, next) => {
           .select("coinBalance heldCoins")
           .lean();
         if (u) {
+          const held = u.heldCoins ?? 0;
           io.to(`user:${uid}`).emit("coins:updated", {
             coinBalance: u.coinBalance,
-            heldCoins: u.heldCoins,
-            availableCoins: Math.max(0, u.coinBalance - u.heldCoins),
+            heldCoins: held,
+            availableCoins: Math.max(0, u.coinBalance - held),
           });
         }
       }
+      io.to(`user:${resultOffer.fromUserId.toString()}`).emit("offer:updated", {
+        offer: resultOffer,
+      });
     }
 
     return res.status(200).json({ ok: true, offer: resultOffer });

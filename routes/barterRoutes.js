@@ -3,21 +3,44 @@ import catchAsyncErrors from "../middlewares/catchAsyncErrors.js";
 import { AppError } from "../middlewares/errors.js";
 import { isAuthenticatedUser } from "../middlewares/auth.js";
 import requireVerifiedEmail from "../middlewares/requireVerifiedEmail.js";
+import { uploadItemImages } from "../middlewares/upload.js";
+import {
+  uploadMultipleBuffersToCloudinary,
+  deleteFromCloudinary,
+} from "../utils/cloudinary.js";
 import BarterOffer from "../models/BarterOffer.js";
 import Item from "../models/Item.js";
 import { acceptBarterOffer } from "../controllers/barterController.js";
 
 const router = express.Router();
 
+const normalizeIdArray = (raw) => {
+  if (!raw) return [];
+  if (Array.isArray(raw)) return raw.filter(Boolean);
+  if (typeof raw === "string") {
+    try {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) return parsed.filter(Boolean);
+    } catch {
+      // single string ID
+    }
+    return raw.trim() ? [raw.trim()] : [];
+  }
+  return [];
+};
+
 // POST /api/barters/offers
 const createBarterOffer = catchAsyncErrors(async (req, res, next) => {
   const {
     itemId,
-    offeredItemIds = [],
     offeredCoins = 0,
     requestedCoins = 0,
     message = "",
   } = req.body;
+
+  const offeredItemIds = normalizeIdArray(
+    req.body.offeredItemIds ?? req.body["offeredItemIds[]"],
+  );
 
   const targetItem = await Item.findById(itemId);
   if (!targetItem || targetItem.status !== "active") {
@@ -53,7 +76,7 @@ const createBarterOffer = catchAsyncErrors(async (req, res, next) => {
     );
   }
 
-  if (Array.isArray(offeredItemIds) && offeredItemIds.length > 0) {
+  if (offeredItemIds.length > 0) {
     const validOffered = await Item.countDocuments({
       _id: { $in: offeredItemIds },
       userId: req.user._id,
@@ -70,17 +93,33 @@ const createBarterOffer = catchAsyncErrors(async (req, res, next) => {
     }
   }
 
-  const offer = await BarterOffer.create({
-    fromUserId: req.user._id,
-    toUserId: targetItem.userId,
-    itemId: targetItem._id,
-    offeredItemIds,
-    offeredCoins: Number(offeredCoins) || 0,
-    requestedCoins: Number(requestedCoins) || 0,
-    message,
-  });
+  const uploadedImages = req.files?.length
+    ? await uploadMultipleBuffersToCloudinary(req.files, {
+        folder: "project-barter/offers",
+      })
+    : [];
 
-  return res.status(201).json({ ok: true, offer });
+  try {
+    const offer = await BarterOffer.create({
+      fromUserId: req.user._id,
+      toUserId: targetItem.userId,
+      itemId: targetItem._id,
+      offeredItemIds,
+      offeredImages: uploadedImages,
+      offeredCoins: Number(offeredCoins) || 0,
+      requestedCoins: Number(requestedCoins) || 0,
+      message,
+    });
+
+    return res.status(201).json({ ok: true, offer });
+  } catch (err) {
+    await Promise.all(
+      uploadedImages.map((img) =>
+        deleteFromCloudinary(img.publicId).catch(() => {}),
+      ),
+    );
+    return next(err);
+  }
 });
 
 // GET /api/barters/offers/me?box=received|sent|all
@@ -185,6 +224,7 @@ router.post(
   "/offers",
   isAuthenticatedUser,
   requireVerifiedEmail,
+  uploadItemImages,
   createBarterOffer,
 );
 router.post(

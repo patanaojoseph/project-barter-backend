@@ -1,12 +1,26 @@
 import { v2 as cloudinary } from "cloudinary";
 import { AppError } from "./errorHandler.js";
 
-cloudinary.config({
-  cloud_name: process.env.CLOUDINARY_CLOUD_NAME,
-  api_key: process.env.CLOUDINARY_API_KEY,
-  api_secret: process.env.CLOUDINARY_API_SECRET,
-  secure: true,
-});
+const ensureCloudinaryConfig = () => {
+  const cloudName = process.env.CLOUDINARY_CLOUD_NAME?.trim();
+  const apiKey = process.env.CLOUDINARY_API_KEY?.trim();
+  const apiSecret = process.env.CLOUDINARY_API_SECRET?.trim();
+
+  if (!cloudName || !apiKey || !apiSecret) {
+    throw new AppError(
+      "Cloudinary configuration is incomplete (missing CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY, or CLOUDINARY_API_SECRET).",
+      500,
+      "CLOUDINARY_CONFIG_MISSING",
+    );
+  }
+
+  cloudinary.config({
+    cloud_name: cloudName,
+    api_key: apiKey,
+    api_secret: apiSecret,
+    secure: true,
+  });
+};
 
 /**
  * Uploads a single image buffer to Cloudinary using a write stream.
@@ -21,6 +35,12 @@ export const uploadBufferToCloudinary = (
   { folder = "project-barter/general", transformation = [] } = {},
 ) => {
   return new Promise((resolve, reject) => {
+    try {
+      ensureCloudinaryConfig();
+    } catch (configError) {
+      return reject(configError);
+    }
+
     if (!fileBuffer || !Buffer.isBuffer(fileBuffer)) {
       return reject(
         new AppError(
@@ -96,6 +116,8 @@ export const uploadMultipleBuffersToCloudinary = async (
  */
 export const deleteFromCloudinary = async (publicId) => {
   if (!publicId) return;
+
+  ensureCloudinaryConfig();
 
   try {
     await cloudinary.uploader.destroy(publicId, {
