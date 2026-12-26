@@ -74,8 +74,10 @@ export const acceptBarterOffer = catchAsyncErrors(async (req, res, next) => {
       // 1. Proposer (fromUserId) -> Target owner (toUserId)
       if (offeredCoins > 0) {
         const proposer = await User.findById(offer.fromUserId).session(session);
-        const proposerAvailable =
-          (proposer?.coinBalance || 0) - (proposer?.heldCoins || 0);
+        const proposerHeld = proposer?.heldCoins || 0;
+        const proposerBalance = proposer?.coinBalance || 0;
+        const proposerAvailable = proposerBalance - proposerHeld;
+
         if (!proposer || proposerAvailable < offeredCoins) {
           throw new AppError(
             "Proposer has insufficient available coins for offeredCoins.",
@@ -120,8 +122,10 @@ export const acceptBarterOffer = catchAsyncErrors(async (req, res, next) => {
       // 2. Target owner (toUserId) -> Proposer (fromUserId)
       if (requestedCoins > 0) {
         const owner = await User.findById(offer.toUserId).session(session);
-        const ownerAvailable =
-          (owner?.coinBalance || 0) - (owner?.heldCoins || 0);
+        const ownerHeld = owner?.heldCoins || 0;
+        const ownerBalance = owner?.coinBalance || 0;
+        const ownerAvailable = ownerBalance - ownerHeld;
+
         if (!owner || ownerAvailable < requestedCoins) {
           throw new AppError(
             "Target item owner has insufficient available coins for requestedCoins.",
